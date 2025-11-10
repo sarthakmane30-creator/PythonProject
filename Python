@@ -1,0 +1,192 @@
+import tkinter as tk
+from tkinter import ttk, messagebox
+import json
+from datetime import datetime
+import os
+
+# --- 1. CONFIGURATION ---
+DATA_FILE = 'tasks_styled.json'
+FONT_FAMILY = "Segoe UI"  # A clean, modern font
+BG_COLOR = "#f0f0f0"  # Light gray background
+
+
+class TaskSchedulerApp:
+    def __init__(self, master):
+        self.master = master
+        master.title("✨ Dynamic Task Manager")
+        master.config(bg=BG_COLOR)
+
+        # Load tasks
+        self.tasks = self.load_tasks()
+
+        # Set up Ttk Styles
+        self._setup_styles()
+
+        # Set up GUI
+        self._setup_widgets()
+        self.display_tasks()
+
+    # --- Data Persistence Methods (Unchanged) ---
+    def load_tasks(self):
+        if os.path.exists(DATA_FILE):
+            try:
+                with open(DATA_FILE, 'r') as f:
+                    return json.load(f)
+            except:
+                return []
+        return []
+
+    def save_tasks(self):
+        with open(DATA_FILE, 'w') as f:
+            json.dump(self.tasks, f, indent=4)
+
+    # --- Styling Method ---
+    def _setup_styles(self):
+        """Creates custom styles for a better look."""
+        style = ttk.Style()
+        style.theme_use('default')  # Use a standard, clean theme
+
+        # Define custom colors/fonts for the Treeview header
+        style.configure("Treeview.Heading",
+                        font=(FONT_FAMILY, 10, 'bold'),
+                        background="#3498db",  # Blue header background
+                        foreground="white",
+                        fieldbackground="#3498db")
+
+        # Define style for general buttons
+        style.configure('TButton', font=(FONT_FAMILY, 9), padding=5)
+        style.map('TButton', background=[('active', '#5dade2')])  # Lighter blue on hover
+
+    # --- 3. GUI Setup Method (Using ttk) ---
+
+    def _setup_widgets(self):
+        # --- Input Frame ---
+        input_frame = ttk.Frame(self.master, padding="10 10 10 10")
+        input_frame.pack(fill=tk.X)
+
+        # Use ttk.Entry and ttk.Button for themed look
+        tk.Label(input_frame, text="Task:", font=(FONT_FAMILY, 10)).pack(side=tk.LEFT)
+        self.title_entry = ttk.Entry(input_frame, width=20)
+        self.title_entry.pack(side=tk.LEFT, padx=5)
+
+        tk.Label(input_frame, text="Date(Y-M-D):", font=(FONT_FAMILY, 10)).pack(side=tk.LEFT, padx=(10, 0))
+        self.date_entry = ttk.Entry(input_frame, width=12)
+        self.date_entry.pack(side=tk.LEFT)
+
+        tk.Label(input_frame, text="Prio(1-5):", font=(FONT_FAMILY, 10)).pack(side=tk.LEFT, padx=(10, 0))
+        self.priority_entry = ttk.Entry(input_frame, width=5)
+        self.priority_entry.insert(0, '3')
+        self.priority_entry.pack(side=tk.LEFT)
+
+        tk.Label(input_frame, text="Progress(%):", font=(FONT_FAMILY, 10)).pack(side=tk.LEFT, padx=(10, 0))
+        self.progress_entry = ttk.Entry(input_frame, width=5)
+        self.progress_entry.insert(0, '0')
+        self.progress_entry.pack(side=tk.LEFT)
+
+        ttk.Button(input_frame, text="ADD TASK", command=self.add_task, style='TButton').pack(side=tk.LEFT, padx=15)
+
+        # --- Sorting Buttons Frame ---
+        sort_frame = ttk.Frame(self.master, padding="10 0 10 5")
+        sort_frame.pack(fill=tk.X)
+
+        tk.Label(sort_frame, text="Sort By:", font=(FONT_FAMILY, 10)).pack(side=tk.LEFT, padx=5)
+        ttk.Button(sort_frame, text="Date (Chronological)", style='TButton',
+                   command=lambda: self.sort_tasks('due_date')).pack(side=tk.LEFT, padx=5)
+        ttk.Button(sort_frame, text="Priority", style='TButton',
+                   command=lambda: self.sort_tasks('priority')).pack(side=tk.LEFT, padx=5)
+
+        # --- Treeview Display (The beautiful table) ---
+        tree_frame = ttk.Frame(self.master, padding="0 0 10 10")
+        tree_frame.pack(fill=tk.BOTH, expand=True)
+
+        # Define columns
+        columns = ("title", "due_date", "priority", "progress")
+        self.task_tree = ttk.Treeview(tree_frame, columns=columns, show='headings', height=15)
+
+        # Set column headings and widths
+        self.task_tree.heading("title", text="Objective Title", anchor=tk.W)
+        self.task_tree.heading("due_date", text="Due Date")
+        self.task_tree.heading("priority", text="Priority")
+        self.task_tree.heading("progress", text="Progress %")
+
+        self.task_tree.column("title", width=250, anchor=tk.W)
+        self.task_tree.column("due_date", width=100, anchor=tk.CENTER)
+        self.task_tree.column("priority", width=70, anchor=tk.CENTER)
+        self.task_tree.column("progress", width=80, anchor=tk.CENTER)
+
+        self.task_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=10)
+
+        # Add a Scrollbar
+        scrollbar = ttk.Scrollbar(tree_frame, orient="vertical", command=self.task_tree.yview)
+        self.task_tree.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side=tk.RIGHT, fill='y')
+
+    # --- 4. Core Logic Methods (Modified to use Treeview) ---
+
+    def add_task(self):
+        """Adds task with validation."""
+        try:
+            # Get input
+            title = self.title_entry.get().strip()
+            due_date = self.date_entry.get().strip()
+            priority = int(self.priority_entry.get())
+            progress = int(self.progress_entry.get())
+
+            # Validation
+            if not title:
+                messagebox.showerror("Error", "Task title is empty.")
+                return
+            datetime.strptime(due_date, '%Y-%m-%d')
+
+            new_task = {
+                'title': title,
+                'due_date': due_date,
+                'priority': priority,
+                'progress': progress
+            }
+
+            self.tasks.append(new_task)
+            self.save_tasks()
+            self.display_tasks()
+
+            # Clear inputs
+            self.title_entry.delete(0, tk.END)
+            self.date_entry.delete(0, tk.END)
+            self.priority_entry.delete(0, tk.END)
+            self.progress_entry.delete(0, tk.END)
+            self.progress_entry.insert(0, '0')
+
+        except ValueError:
+            messagebox.showerror("Error", "Check input types (Date must be YYYY-MM-DD. Prio/Progress must be numbers).")
+
+    def sort_tasks(self, key_to_sort_by):
+        """Sorts tasks based on the specified key."""
+        if key_to_sort_by == 'due_date':
+            self.tasks.sort(key=lambda t: datetime.strptime(t['due_date'], '%Y-%m-%d'))
+        elif key_to_sort_by == 'priority':
+            self.tasks.sort(key=lambda t: t['priority'])
+
+        self.display_tasks()
+        messagebox.showinfo("Sorted", f"Tasks sorted by {key_to_sort_by.replace('_', ' ')}.")
+
+    def display_tasks(self):
+        """Clears and updates the Treeview with tasks."""
+        # Clear existing entries in the Treeview
+        for item in self.task_tree.get_children():
+            self.task_tree.delete(item)
+
+        for task in self.tasks:
+            # Insert data into the Treeview row
+            self.task_tree.insert('', tk.END, values=(
+                task['title'],
+                task['due_date'],
+                task['priority'],
+                f"{task['progress']}%"  # Format progress with percent sign
+            ))
+
+
+# --- 5. Main Execution ---
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = TaskSchedulerApp(root)
+    root.mainloop()
